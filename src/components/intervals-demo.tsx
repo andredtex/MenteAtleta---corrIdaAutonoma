@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { readApprovedWorkouts, type WorkbookWorkout } from "../lib/demo/workbook";
 import { importWeek, previewWeek, type DemoWorkout } from "../lib/demo/intervals";
 
 const button = "rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50";
@@ -13,6 +14,27 @@ export function IntervalsDemo() {
   const [maxHr, setMaxHr] = useState<number | null>(null);
   const [outcomes, setOutcomes] = useState<ReturnType<typeof importWeek>["outcomes"]>([]);
   const week = previewWeek(monday);
+  const [uploaded, setUploaded] = useState<WorkbookWorkout[]>([]);
+  const [uploadError, setUploadError] = useState("");
+  const [fileName, setFileName] = useState("");
+
+  async function loadWorkbook(file: File | undefined) {
+    setUploaded([]);
+    setUploadError("");
+    setFileName("");
+    if (!file) return;
+    try {
+      if (!file.name.toLowerCase().endsWith(".xlsx") || file.size > 2_000_000) {
+        throw new Error("Selecione um arquivo .xlsx de até 2 MB.");
+      }
+      const workouts = readApprovedWorkouts(new Uint8Array(await file.arrayBuffer()));
+      setUploaded(workouts);
+      setFileName(file.name);
+    } catch (error) {
+      setUploadError(error instanceof Error ? error.message : "Não consegui abrir o Excel.");
+    }
+  }
+
 
   function importWorkouts() {
     if (!confirmed || !week.length) return;
@@ -33,6 +55,27 @@ export function IntervalsDemo() {
       <div className="flex flex-wrap gap-2">
         <a className={outline} href="https://intervals.icu/signup" target="_blank" rel="noopener noreferrer">Criar conta grátis no Intervals.icu</a>
         <a className={outline} href="https://intervals.icu/login" target="_blank" rel="noopener noreferrer">Já tenho conta</a>
+      </div>
+      <div className="space-y-2 rounded-md border p-3">
+        <h3 className="font-semibold">Planilha aprovada no ChatGPT</h3>
+        <label className="block text-sm" htmlFor="approved-workbook">Selecionar planilha Excel (.xlsx)</label>
+        <input id="approved-workbook" className="block w-full text-sm" type="file" accept=".xlsx"
+          onChange={(event) => void loadWorkbook(event.currentTarget.files?.[0])} />
+        <p className="text-sm">O arquivo é lido neste navegador.</p>
+        {uploadError && <p role="alert" className="text-sm text-brand-red">{uploadError}</p>}
+        {uploaded.length > 0 && <div className="space-y-2">
+          <p role="status">{fileName} · {uploaded.length} corridas reconhecidas.</p>
+          <details className="text-sm">
+            <summary>Ver sessões reconhecidas</summary>
+            <ul className="mt-2 space-y-2">
+              {uploaded.map((workout) => <li key={`${workout.week}-${workout.day}`}>
+                <strong>Semana {workout.week} · {["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"][workout.day]} · {workout.minutes} min</strong>
+                <p className="whitespace-pre-line">{workout.description}</p>
+              </li>)}
+            </ul>
+          </details>
+          <p className="text-sm">A conexão com o calendário real do Intervals.icu está pendente.</p>
+        </div>}
       </div>
       {stage === "start" && <button className={button} onClick={() => setStage("account")}>Simular criação de conta</button>}
       {stage === "account" && <div className="space-y-2">
